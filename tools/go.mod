@@ -3,7 +3,7 @@ module github.com/cerbos/cerbos-sdk-go/tools
 go 1.26.10
 
 require (
-	github.com/cerbos/actions v0.0.0-20261116063849-19e204e7bafa
+	github.com/cerbos/actions v0.0.0-20261123064034-fbb87be09441
 	golang.org/x/tools v0.53.0
 	gotest.tools/gotestsum v1.13.0
 )
