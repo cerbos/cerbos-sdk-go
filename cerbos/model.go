@@ -311,6 +311,9 @@ type ResourceResult struct {
 }
 
 func (rr *ResourceResult) Err() error {
+	if rr == nil {
+		return nil
+	}
 	return rr.err
 }
 
