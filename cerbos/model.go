@@ -7,10 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
+
+	"go.uber.org/multierr"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/types/known/structpb"
 
 	auditv1 "github.com/cerbos/cerbos/api/genpb/cerbos/audit/v1"
 	effectv1 "github.com/cerbos/cerbos/api/genpb/cerbos/effect/v1"
@@ -19,16 +24,17 @@ import (
 	requestv1 "github.com/cerbos/cerbos/api/genpb/cerbos/request/v1"
 	responsev1 "github.com/cerbos/cerbos/api/genpb/cerbos/response/v1"
 	schemav1 "github.com/cerbos/cerbos/api/genpb/cerbos/schema/v1"
-	"go.uber.org/multierr"
-	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/cerbos/cerbos-sdk-go/internal"
 )
 
 const apiVersion = "api.cerbos.dev/v1"
 
-var ErrNoSuchOutput = errors.New("no such output")
+var (
+	ErrMultipleResourcesFound = errors.New("multiple resources match the criteria")
+	ErrNoSuchOutput           = errors.New("no such output")
+	ErrResourceNotFound       = errors.New("resource not found")
+)
 
 type OutputEvaluationError struct {
 	message string
@@ -407,33 +413,67 @@ func (crr *CheckResourcesResponse) buildIdx() {
 	})
 }
 
-// GetResource finds the resource with the given ID and optional properties from the result list.
-// Returns a ResourceResult object with the Err field set if the resource is not found.
+// GetResource finds the first resource matching the given criteria.
+// Returns a [ResourceResult] object with [*ResourceResult.Err] set to [ErrResourceNotFound] if the resource is not found.
+// Note that if the resource IDs used in the Check request were not unique, there could be multiple results matching the criteria.
+// This method only returns the very first match and ignores the rest. Use [*CheckResourcesResponse.GetResourceStrict] or [*CheckResourcesResponse.FindResources] when in doubt.
 func (crr *CheckResourcesResponse) GetResource(resourceID string, match ...MatchResource) *ResourceResult {
-	crr.buildIdx()
-
-	indexes, ok := crr.idx[resourceID]
-	if !ok {
-		return &ResourceResult{err: fmt.Errorf("resource with ID %q does not exist in the response", resourceID)}
+	for r := range crr.FindResources(resourceID, match...) {
+		return r
 	}
 
-	for _, i := range indexes {
-		r := crr.Results[i]
-		if r == nil {
+	return resourceNotFound(resourceID)
+}
+
+// GetResourceStrict finds the unique resource matching the given criteria. If more than one resource matches, returns a [ResourceResult] with [*ResourceResult.Err] set to [ErrMultipleResourcesFound].
+func (crr *CheckResourcesResponse) GetResourceStrict(resourceID string, match ...MatchResource) *ResourceResult {
+	var result *ResourceResult
+	for r := range crr.FindResources(resourceID, match...) {
+		if result == nil {
+			result = r
 			continue
 		}
 
-		found := true
-		for _, m := range match {
-			found = found && m(r.Resource)
-		}
-
-		if found {
-			return &ResourceResult{CheckResourcesResponse_ResultEntry: r}
-		}
+		return &ResourceResult{err: ErrMultipleResourcesFound}
 	}
 
-	return &ResourceResult{err: fmt.Errorf("resource with ID %q does not exist in the response", resourceID)}
+	if result == nil {
+		result = resourceNotFound(resourceID)
+	}
+	return result
+}
+
+func resourceNotFound(resourceID string) *ResourceResult {
+	return &ResourceResult{err: fmt.Errorf("resource with ID %q does not exist in the response: %w", resourceID, ErrResourceNotFound)}
+}
+
+// FindResources returns an iterator of all resources that match the given criteria.
+func (crr *CheckResourcesResponse) FindResources(resourceID string, match ...MatchResource) iter.Seq[*ResourceResult] {
+	crr.buildIdx()
+	return func(yield func(*ResourceResult) bool) {
+		indexes, ok := crr.idx[resourceID]
+		if !ok {
+			return
+		}
+
+		for _, i := range indexes {
+			r := crr.Results[i]
+			if r == nil {
+				continue
+			}
+
+			found := true
+			for _, m := range match {
+				found = found && m(r.Resource)
+			}
+
+			if found {
+				if !yield(&ResourceResult{CheckResourcesResponse_ResultEntry: r}) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // Errors returns any validation errors returned by the server.
@@ -1252,12 +1292,12 @@ func (ev *ExportVariables) build() (*policyv1.Policy, error) {
 }
 
 // MatchExpr matches a single expression.
-func MatchExpr(expr string) match { //nolint:revive
+func MatchExpr(expr string) match {
 	return matchExpr(expr)
 }
 
 // MatchAllOf matches all of the expressions (logical AND).
-func MatchAllOf(m ...match) match { //nolint:revive
+func MatchAllOf(m ...match) match {
 	return matchList{
 		list: m,
 		cons: func(exprList []*policyv1.Match) *policyv1.Match {
@@ -1267,7 +1307,7 @@ func MatchAllOf(m ...match) match { //nolint:revive
 }
 
 // MatchAnyOf  matches any of the expressions (logical OR).
-func MatchAnyOf(m ...match) match { //nolint:revive
+func MatchAnyOf(m ...match) match {
 	return matchList{
 		list: m,
 		cons: func(exprList []*policyv1.Match) *policyv1.Match {
@@ -1277,7 +1317,7 @@ func MatchAnyOf(m ...match) match { //nolint:revive
 }
 
 // MatchNoneOf  matches none of the expressions (logical NOT).
-func MatchNoneOf(m ...match) match { //nolint:revive
+func MatchNoneOf(m ...match) match {
 	return matchList{
 		list: m,
 		cons: func(exprList []*policyv1.Match) *policyv1.Match {

@@ -14,6 +14,7 @@ import (
 	"github.com/cerbos/cerbos-sdk-go/cerbos"
 	effectv1 "github.com/cerbos/cerbos/api/genpb/cerbos/effect/v1"
 	policyv1 "github.com/cerbos/cerbos/api/genpb/cerbos/policy/v1"
+	responsev1 "github.com/cerbos/cerbos/api/genpb/cerbos/response/v1"
 )
 
 const (
@@ -356,4 +357,86 @@ func newSchema(t *testing.T) *cerbos.Schema {
 
 	return cerbos.NewSchema(ref).
 		AddIgnoredActions(actionApprove)
+}
+
+func TestCheckResourcesResponse(t *testing.T) {
+	resp := &cerbos.CheckResourcesResponse{
+		CheckResourcesResponse: &responsev1.CheckResourcesResponse{
+			RequestId: "Foo",
+			Results: []*responsev1.CheckResourcesResponse_ResultEntry{
+				{
+					Resource: &responsev1.CheckResourcesResponse_ResultEntry_Resource{
+						Id:            "r1",
+						Kind:          "ResourceA",
+						PolicyVersion: "default",
+						Scope:         "a.b",
+					},
+					Actions: map[string]effectv1.Effect{
+						"walk": effectv1.Effect_EFFECT_ALLOW,
+						"run":  effectv1.Effect_EFFECT_DENY,
+					},
+				},
+				{
+					Resource: &responsev1.CheckResourcesResponse_ResultEntry_Resource{
+						Id:            "r2",
+						Kind:          "ResourceA",
+						PolicyVersion: "default",
+					},
+					Actions: map[string]effectv1.Effect{
+						"run": effectv1.Effect_EFFECT_DENY,
+					},
+				},
+				{
+					Resource: &responsev1.CheckResourcesResponse_ResultEntry_Resource{
+						Id:            "r2",
+						Kind:          "ResourceA",
+						PolicyVersion: "v1",
+					},
+					Actions: map[string]effectv1.Effect{
+						"walk": effectv1.Effect_EFFECT_ALLOW,
+					},
+				},
+			},
+		},
+	}
+
+	t.Run("NoMatch", func(t *testing.T) {
+		t.Run("GetResource", func(t *testing.T) {
+			have := resp.GetResource("r3")
+			require.ErrorIs(t, have.Err(), cerbos.ErrResourceNotFound)
+		})
+
+		t.Run("GetResourceStrict", func(t *testing.T) {
+			have := resp.GetResourceStrict("r3")
+			require.ErrorIs(t, have.Err(), cerbos.ErrResourceNotFound)
+		})
+	})
+
+	t.Run("UniqueMatch", func(t *testing.T) {
+		t.Run("GetResource", func(t *testing.T) {
+			have := resp.GetResource("r2", cerbos.MatchResourceKind("ResourceA"), cerbos.MatchResourcePolicyVersion("v1"))
+			require.NoError(t, have.Err())
+			require.Contains(t, have.GetActions(), "walk")
+		})
+
+		t.Run("GetResourceStrict", func(t *testing.T) {
+			have := resp.GetResourceStrict("r2", cerbos.MatchResourceKind("ResourceA"), cerbos.MatchResourcePolicyVersion("v1"))
+			require.NoError(t, have.Err())
+			require.Contains(t, have.GetActions(), "walk")
+		})
+	})
+
+	t.Run("NonUniqueMatch", func(t *testing.T) {
+		t.Run("GetResource", func(t *testing.T) {
+			have := resp.GetResource("r2", cerbos.MatchResourceKind("ResourceA"))
+			require.NoError(t, have.Err())
+			require.NotContains(t, have.GetActions(), "walk")
+			require.Contains(t, have.GetActions(), "run")
+		})
+
+		t.Run("GetResourceStrict", func(t *testing.T) {
+			have := resp.GetResourceStrict("r2", cerbos.MatchResourceKind("ResourceA"))
+			require.ErrorIs(t, have.Err(), cerbos.ErrMultipleResourcesFound)
+		})
+	})
 }
