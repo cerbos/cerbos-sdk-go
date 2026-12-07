@@ -3,7 +3,7 @@ module github.com/cerbos/cerbos-sdk-go/tools
 go 1.26.10
 
 require (
-	github.com/cerbos/actions v0.0.0-20261123064034-fbb87be09441
+	github.com/cerbos/actions v0.0.0-20261130140426-c44e96f2fc96
 	golang.org/x/tools v0.53.0
 	gotest.tools/gotestsum v1.13.0
 )
@@ -19,7 +19,7 @@ require (
 	github.com/mattn/go-colorable v0.1.14 // indirect
 	github.com/mattn/go-isatty v0.0.22 // indirect
 	github.com/rogpeppe/go-internal v1.14.1 // indirect
-	github.com/sourcegraph/conc v0.3.1-0.20240121214520-5f936abd7ae8 // indirect
+	github.com/sourcegraph/conc v0.3.1-0.20261112113002-ace0614735f5 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/mod v0.43.0 // indirect
