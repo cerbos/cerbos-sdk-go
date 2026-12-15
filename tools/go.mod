@@ -4,7 +4,7 @@ go 1.26.10
 
 require (
 	github.com/cerbos/actions v0.0.0-20261207064643-a26c3ce73160
-	golang.org/x/tools v0.53.0
+	golang.org/x/tools v0.54.0
 	gotest.tools/gotestsum v1.13.0
 )
 
@@ -22,9 +22,9 @@ require (
 	github.com/sourcegraph/conc v0.3.1-0.20261112113002-ace0614735f5 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
-	golang.org/x/mod v0.43.0 // indirect
+	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/term v0.45.0 // indirect
 	golang.org/x/text v0.41.0 // indirect
 )
